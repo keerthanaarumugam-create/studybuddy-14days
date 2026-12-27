@@ -2,6 +2,7 @@
 
 ## What I Learned
 
+1. Prompt Templates:
    Used reusable templates to provide instructions
    to the language model.
 
