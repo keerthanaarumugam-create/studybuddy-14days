@@ -6,6 +6,7 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from llm import get_llm
 
+
 # Initialize language model
 llm = get_llm(temperature=0)
 
