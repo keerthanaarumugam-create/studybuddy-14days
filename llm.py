@@ -1,12 +1,22 @@
 import os
 from dotenv import load_dotenv
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
+from langchain_ollama import ChatOllama
 
 load_dotenv()
 
 def get_llm(temperature=0):
-    return ChatGoogleGenerativeAI(
-        model="gemini-3.5-flash-lite",
-        google_api_key=os.getenv("GOOGLE_API_KEY"),
-        temperature=temperature
-    )
+    provider = os.getenv("LLM_PROVIDER", "ollama").lower()
+
+    if provider == "ollama":
+        return ChatOllama(
+            model="llama3.2:1b",
+            temperature=temperature
+        )
+    elif provider == "groq":
+        return ChatGroq(
+            model="openai/gpt-oss-20b",
+            temperature=temperature
+        )
+    else:
+        raise ValueError(f"Unknown provider: {provider}")
