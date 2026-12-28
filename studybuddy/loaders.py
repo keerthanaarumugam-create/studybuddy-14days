@@ -20,14 +20,24 @@ def load_txt(file_path: str):
         return []
 
 
-def load_all(folder_path: str = "data"):
+def load_all(path: str = "data"):
     documents = []
-    if not os.path.exists(folder_path):
-        print(f"Folder '{folder_path}' not found.")
+    if not os.path.exists(path):
+        print(f"Path '{path}' not found.")
         return documents
 
-    for filename in os.listdir(folder_path):
-        file_path = os.path.join(folder_path, filename)
+    # Handle single file path directly
+    if os.path.isfile(path):
+        lower_name = path.lower()
+        if lower_name.endswith(".pdf"):
+            return load_pdf(path)
+        elif lower_name.endswith(".txt"):
+            return load_txt(path)
+        return documents
+
+    # Handle directory path
+    for filename in os.listdir(path):
+        file_path = os.path.join(path, filename)
         if not os.path.isfile(file_path):
             continue
 
