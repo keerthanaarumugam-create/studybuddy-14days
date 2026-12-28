@@ -1,4 +1,4 @@
-from llm import get_llm
+from studybuddy.llm import get_llm
 from langchain_core.messages import SystemMessage, HumanMessage
 
 question = "What is Artificial Intelligence?"

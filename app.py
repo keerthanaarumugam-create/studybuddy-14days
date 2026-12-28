@@ -1,214 +1,69 @@
 import streamlit as st
-
-from langchain_core.messages import HumanMessage, AIMessage
-
 from studybuddy.chat import chat
-from studybuddy.chains import explain_chain,make_flashcards
+from studybuddy.chains import explain_chain, make_flashcards
+from studybuddy.loaders import load_all
 
+st.set_page_config(page_title="StudyBuddy AI", page_icon="📚", layout="centered")
+st.title("📚 StudyBuddy AI")
 
-# -------------------------------
-# PAGE CONFIGURATION
-# -------------------------------
-
-st.set_page_config(
-    page_title="StudyBuddy AI",
-    page_icon="🤖",
-    layout="wide"
+tab_chat, tab_explain, tab_cards, tab_docs = st.tabs(
+    ["💬 Chat", "📖 Explain Topic", "🗂️ Flashcards", "📄 Load Docs"]
 )
 
+# --- Tab 1: Chat ---
+with tab_chat:
+    if "chat_history" not in st.session_state:
+        st.session_state.chat_history = []
+    if "display_messages" not in st.session_state:
+        st.session_state.display_messages = []
 
-# -------------------------------
-# APPLICATION TITLE
-# -------------------------------
+    for msg in st.session_state.display_messages:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
 
-st.title("🤖 StudyBuddy AI")
-st.subheader("Your Personal AI Learning Assistant")
-
-st.write(
-    "Learn new topics, ask questions and "
-    "practice using AI-generated flashcards."
-)
-
-
-# -------------------------------
-# SESSION STATE
-# -------------------------------
-
-if "history" not in st.session_state:
-    st.session_state.history = []
-
-if "explanation" not in st.session_state:
-    st.session_state.explanation = None
-
-if "flashcards" not in st.session_state:
-    st.session_state.flashcards = []
-
-
-# -------------------------------
-# SIDEBAR
-# -------------------------------
-
-st.sidebar.title("📚 StudyBuddy Menu")
-
-st.sidebar.write("Choose your learning activity.")
-
-topic = st.sidebar.text_input(
-    "Enter a topic",
-    placeholder="Example: Python"
-)
-
-
-# -------------------------------
-# EXPLAIN FEATURE
-# -------------------------------
-
-if st.sidebar.button("📖 Explain", use_container_width=True):
-
-    if topic.strip():
-
-        with st.spinner("Generating explanation..."):
-
-            try:
-
-                result = explain_chain.invoke({
-                    "topic": topic,
-                    "level": "beginner"
-                })
-
-                st.session_state.explanation = result
-
-            except Exception as e:
-
-                st.error(f"Explanation error: {e}")
-
-    else:
-
-        st.sidebar.warning("Please enter a topic.")
-
-
-# -------------------------------
-# FLASHCARDS FEATURE
-# -------------------------------
-
-if st.sidebar.button("🃏 Flashcards", use_container_width=True):
-
-    if topic.strip():
-
-        with st.spinner("Generating flashcards..."):
-
-            try:
-
-                result = make_flashcards(topic)
-
-                st.session_state.flashcards = result.flashcards
-
-            except Exception as e:
-
-                st.error(f"Flashcard error: {e}")
-
-    else:
-
-        st.sidebar.warning("Please enter a topic.")
-
-
-# -------------------------------
-# DISPLAY EXPLANATION
-# -------------------------------
-
-if st.session_state.explanation is not None:
-
-    st.header("📖 Topic Explanation")
-
-    st.write(st.session_state.explanation)
-
-
-# -------------------------------
-# DISPLAY FLASHCARDS
-# -------------------------------
-
-if st.session_state.flashcards:
-
-    st.header("🃏 Generated Flashcards")
-
-    for i, card in enumerate(
-        st.session_state.flashcards, start=1
-    ):
-
-        with st.expander(f"Flashcard {i}"):
-
-            st.write("Question:")
-            st.write(card.question)
-
-            st.write("Answer:")
-            st.write(card.answer)
-
-
-# -------------------------------
-# CHAT FEATURE
-# -------------------------------
-
-st.divider()
-
-st.header("💬 Chat with StudyBuddy")
-
-st.write("Ask me anything. I am here to help you learn!")
-
-
-# Display previous messages
-
-for message in st.session_state.history:
-
-    if isinstance(message, HumanMessage):
-
+    user_input = st.chat_input("Ask StudyBuddy anything...")
+    if user_input:
+        st.session_state.display_messages.append({"role": "user", "content": user_input})
         with st.chat_message("user"):
-            st.write(message.content)
-
-    elif isinstance(message, AIMessage):
+            st.markdown(user_input)
 
         with st.chat_message("assistant"):
-            st.write(message.content)
+            with st.spinner("Thinking..."):
+                reply, updated_history = chat(st.session_state.chat_history, user_input)
+                st.markdown(reply)
 
+        st.session_state.chat_history = updated_history
+        st.session_state.display_messages.append({"role": "assistant", "content": reply})
 
-# Chat input
+# --- Tab 2: Explain Topic ---
+with tab_explain:
+    topic = st.text_input("Topic to explain", placeholder="e.g., Neural Networks")
+    level = st.selectbox("Student level", ["School", "College", "Professional"])
 
-user_text = st.chat_input(
-    "Ask your question here..."
-)
+    if st.button("Explain", type="primary") and topic.strip():
+        with st.spinner("Generating explanation..."):
+            explanation = explain_chain.invoke({"topic": topic, "level": level})
+            st.markdown(explanation)
 
+# --- Tab 3: Flashcards ---
+with tab_cards:
+    card_input = st.text_area(
+        "Paste notes or enter a topic for flashcards",
+        height=150,
+        placeholder="e.g., Photosynthesis or paste lecture notes...",
+    )
+    if st.button("Generate Flashcards", type="primary") and card_input.strip():
+        with st.spinner("Creating flashcards..."):
+            cards = make_flashcards(card_input)
+            st.markdown(cards)
 
-# Generate response
-
-if user_text:
-
-    with st.chat_message("user"):
-        st.write(user_text)
-
-    with st.chat_message("assistant"):
-
-        with st.spinner("StudyBuddy is thinking..."):
-
-            try:
-
-                reply, updated_history = chat(
-                    st.session_state.history,
-                    user_text
-                )
-
-                st.session_state.history = updated_history
-
-                st.write(reply)
-
-            except Exception as e:
-
-                st.error(f"Chat error: {e}")
-
-
-# -------------------------------
-# CLEAR CHAT
-# -------------------------------
-
-if st.sidebar.button("🗑️ Clear Chat"):
-
-    st.session_state.history = []
-
-    st.rerun()
+# --- Tab 4: Load Documents ---
+with tab_docs:
+    folder = st.text_input("Data folder path", value="data")
+    if st.button("Load Files"):
+        with st.spinner("Loading documents..."):
+            docs = load_all(folder)
+            st.success(f"Loaded {len(docs)} document page(s) from '{folder}'.")
+            if docs:
+                with st.expander("Preview first page"):
+                    st.write(docs[0].page_content[:500])

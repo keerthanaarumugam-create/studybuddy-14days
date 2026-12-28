@@ -1,4 +1,4 @@
-from llm import get_llm
+from studybuddy.llm import get_llm
 
 llm = get_llm()
 

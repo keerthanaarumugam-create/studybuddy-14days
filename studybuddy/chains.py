@@ -1,132 +1,134 @@
+from langchain_ollama import ChatOllama
 from langchain_core.prompts import ChatPromptTemplate
-from llm import get_llm
-
-from studybuddy.schemas import FlashcardSet, QuizSet
+from langchain_core.output_parsers import StrOutputParser
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from llm import get_llm
+from studybuddy.llm import get_llm
 
-
-# Initialize language model
 llm = get_llm(temperature=0)
 
-# Output parser
+# Explanation chain
+explain_prompt = ChatPromptTemplate.from_template(
+    """You are StudyBuddy, a helpful tutor.
+Explain the topic "{topic}" clearly for a {level} student.
+Use simple language, bullet points, and a short real-world example."""
+)
+explain_chain = explain_prompt | llm | StrOutputParser()
+
+# Flashcard generation chain
+flashcard_prompt = ChatPromptTemplate.from_template(
+    """Create 5 concise study flashcards based on the following topic or text.
+Format each flashcard strictly as:
+**Q:** [Question]
+**A:** [Short, clear answer]
+
+Content/Topic:
+{content}"""
+)
+flashcard_chain = flashcard_prompt | llm | StrOutputParser()
+
+
+def make_flashcards(content: str) -> str:
+    return flashcard_chain.invoke({"content": content})
+
+
+
+# Load local LLM
+llm = ChatOllama(
+    model="llama3.2:1b",
+    temperature=0
+)
+
 parser = StrOutputParser()
 
-# 1. EXPLAIN CHAIN
-explain_prompt = ChatPromptTemplate.from_template("""
-You are a helpful teacher.
-Explain the following topic at {level} level.
 
-Topic: {topic}
+# Stuff summarisation prompt
+stuff_prompt = ChatPromptTemplate.from_template("""
+Summarise the following document.
 
-Use:
-1. Simple language
-2. Clear explanations
-3. Real-life examples
+Include:
+1. Main topic
+2. Important points
+3. Key information
+4. Conclusion
+
+Document:
+{context}
 """)
 
-explain_chain = explain_prompt | llm | parser
+stuff_chain = stuff_prompt | llm | parser
 
-# 2. REVISION CHAIN
-revision_prompt = ChatPromptTemplate.from_template("""
-You are a study assistant.
 
-Topic: {topic}
-Explanation: {explanation}
+def summarise_stuff(documents):
+    """Summarise short documents using Stuff."""
 
-Prepare exactly THREE important revision points based on the explanation.
-Use simple and easy-to-remember language.
+    if not documents:
+        return "No documents found."
+
+    context = "\n\n".join(
+        doc.page_content for doc in documents
+    )
+
+    return stuff_chain.invoke({
+        "context": context
+    })
+
+
+# Map prompt
+map_prompt = ChatPromptTemplate.from_template("""
+Summarise this section of a document.
+Include only the important points.
+
+Section:
+{text}
 """)
 
-revision_chain = revision_prompt | llm | parser
+map_chain = map_prompt | llm | parser
 
-# 3. RUN CHAINS
-if __name__ == "__main__":
-  topics = [
-      {"topic": "Artificial Intelligence", "level": "college"},
-      {"topic": "Python Programming", "level": "school"},
-      {"topic": "Machine Learning", "level": "professional"},
-  ]
 
-  print("\n========== EXPLAIN CHAIN ==========\n")
-  explain_results = explain_chain.batch(topics)
+# Reduce prompt
+reduce_prompt = ChatPromptTemplate.from_template("""
+Combine the following section summaries into one
+complete and meaningful summary.
 
-  for item, result in zip(topics, explain_results):
-    print("\nTOPIC:", item["topic"])
-    print(result)
-    print("-" * 50)
+Avoid repetition.
+Include the main ideas and important details.
 
-  print("\n========== STUDY CHAIN ==========\n")
-  # Reuse the explanations generated above instead of calling the LLM twice
-  revision_inputs = [
-      {"topic": item["topic"], "explanation": exp}
-      for item, exp in zip(topics, explain_results)
-  ]
+Section summaries:
+{text}
+""")
 
-  study_results = revision_chain.batch(revision_inputs)
+reduce_chain = reduce_prompt | llm | parser
 
-  for item, result in zip(topics, study_results):
-    print("\nTOPIC:", item["topic"])
-    print(result)
-    print("-" * 50)
-# Day 05 - Generate Flashcards
 
-def make_flashcards(topic):
+def summarise_map_reduce(documents):
+    """Summarise long documents using Map-Reduce."""
 
-    llm = get_llm(temperature=0)
+    if not documents:
+        return "No documents found."
 
-    structured_llm = llm.with_structured_output(
-        FlashcardSet
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=1200,
+        chunk_overlap=150
     )
 
-    prompt = ChatPromptTemplate.from_messages([
-        (
-            "system",
-            "You are a helpful study assistant. "
-            "Create exactly five educational flashcards. "
-            "Each flashcard must have a question and answer."
-        ),
-        (
-            "human",
-            "Create five flashcards about {topic}."
-        )
-    ])
+    chunks = splitter.split_documents(documents)
 
-    chain = prompt | structured_llm
+    # MAP: Summarise each chunk
+    summaries = []
 
-    result = chain.invoke({"topic": topic})
+    for chunk in chunks:
+        result = map_chain.invoke({
+            "text": chunk.page_content
+        })
+        summaries.append(result)
 
-    return result
+    # REDUCE: Combine all summaries
+    combined_text = "\n\n".join(summaries)
 
+    final_summary = reduce_chain.invoke({
+        "text": combined_text
+    })
 
-# Day 05 - Generate Quiz
-
-def make_quiz(topic):
-
-    llm = get_llm(temperature=0)
-
-    structured_llm = llm.with_structured_output(
-        QuizSet
-    )
-
-    prompt = ChatPromptTemplate.from_messages([
-        (
-            "system",
-            "You are a quiz generator. "
-            "Create exactly three multiple choice questions. "
-            "Each question must have exactly four options. "
-            "correct_index must be between 0 and 3. "
-            "The index must identify the correct option."
-        ),
-        (
-            "human",
-            "Create three quiz questions about {topic}."
-        )
-    ])
-
-    chain = prompt | structured_llm
-
-    result = chain.invoke({"topic": topic})
-
-    return result    
+    return final_summary

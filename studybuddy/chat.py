@@ -1,10 +1,14 @@
 from langchain_core.messages import (
     SystemMessage,
     HumanMessage,
-    AIMessage
-)
+    AIMessage)
+# Change this on line 7 of studybuddy/chat.py:
+# from llm import get_llm
 
-from llm import get_llm
+# To this:
+from studybuddy.llm import get_llm
+
+
 
 
 # StudyBuddy personality
